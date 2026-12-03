@@ -47,3 +47,8 @@ coverage/
 # --- Tệp hệ thống hosting ---
 cgi-bin/
 .ftpquota
+
+# --- Tài liệu thuyết trình (không commit lên Git) ---
+*.docx
+*.pptx
+*.pdf
