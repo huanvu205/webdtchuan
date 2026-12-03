@@ -24,7 +24,7 @@ const Toast = {
         }
     },
     
-    show(message, type = 'success', duration = 3500) {
+    show(message, type = 'success', duration = 3500, title = '') {
         this.init();
         
         const icons = { success: 'fas fa-check-circle', error: 'fas fa-exclamation-circle', warning: 'fas fa-exclamation-triangle', info: 'fas fa-info-circle' };
@@ -32,11 +32,27 @@ const Toast = {
         
         const toast = document.createElement('div');
         toast.className = `toast-notification ${type}`;
-        toast.innerHTML = `
-            <i class="${icons[type] || icons.info}" style="color:${colors[type]}; font-size:18px; flex-shrink:0"></i>
-            <span style="font-size:13px; font-weight:500; flex:1">${message}</span>
-            <button onclick="this.parentElement.remove()" style="background:none;border:none;cursor:pointer;color:#999;padding:0;margin-left:4px"><i class="fas fa-times"></i></button>
-        `;
+        const icon = document.createElement('i');
+        icon.className = icons[type] || icons.info;
+        icon.style.cssText = `color:${colors[type]};font-size:20px;flex-shrink:0`;
+        const content = document.createElement('span');
+        content.className = 'toast-content';
+        if (title) {
+            const heading = document.createElement('strong');
+            heading.className = 'toast-title';
+            heading.textContent = title;
+            content.appendChild(heading);
+        }
+        const text = document.createElement('span');
+        text.className = 'toast-message';
+        text.textContent = message;
+        content.appendChild(text);
+        const close = document.createElement('button');
+        close.className = 'toast-close';
+        close.setAttribute('aria-label', 'Đóng thông báo');
+        close.innerHTML = '<i class="fas fa-times"></i>';
+        close.addEventListener('click', () => toast.remove());
+        toast.append(icon, content, close);
         
         this.container.appendChild(toast);
         
@@ -48,7 +64,7 @@ const Toast = {
     
     success: (msg) => Toast.show(msg, 'success'),
     error: (msg) => Toast.show(msg, 'error'),
-    warning: (msg) => Toast.show(msg, 'warning'),
+    warning: (msg, title = '') => Toast.show(msg, 'warning', 4500, title),
     info: (msg) => Toast.show(msg, 'info'),
 };
 
@@ -74,7 +90,7 @@ const Cart = {
             const params = {
                 product_id: productId,
                 quantity: quantity,
-                csrf_token: document.querySelector('meta[name="csrf-token"]')?.content || ''
+                 csrf_token: getCsrf()
             };
             if (variantParam) {
                 if (typeof variantParam === 'object') {
@@ -85,13 +101,16 @@ const Cart = {
                     params.variant_id = variantParam;
                 }
             }
-            const res = await fetch(`${APP_URL}/cart/add`, {
+            const res = await fetch(new URL('cart/add', `${APP_URL}/`).toString(), {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 body: new URLSearchParams(params)
             });
-            
-            const data = await res.json();
+            const raw = await res.text();
+            let data = null;
+            try { data = JSON.parse(raw); } catch (_) {}
+            if (!data) throw new Error(res.status >= 500 ? 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.' : (res.status === 403 ? 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang.' : 'Phản hồi máy chủ không hợp lệ.'));
             
             if (data.success) {
                 Toast.success(data.message);
@@ -101,7 +120,7 @@ const Cart = {
                 Toast.error(data.message);
             }
         } catch (e) {
-            Toast.error('Lỗi kết nối. Vui lòng thử lại.');
+            Toast.error(e?.message || 'Không thể xử lý phản hồi từ máy chủ. Vui lòng thử lại.');
         }
         
         if (btn) {
@@ -122,10 +141,23 @@ const Cart = {
         try {
             const res = await fetch(`${APP_URL}/cart/update`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 body: new URLSearchParams({ item_id: itemId, quantity, csrf_token: getCsrf() })
             });
             const data = await res.json();
+            if (!data.success) {
+                if (data.stockExceeded) {
+                    const input = document.querySelector(`input[data-item="${itemId}"]`);
+                    if (input) {
+                        input.max = data.stockQuantity;
+                        input.value = Math.min(parseInt(input.value, 10) || 1, data.stockQuantity);
+                    }
+                    Toast.warning(data.message, 'Số lượng vượt quá tồn kho');
+                } else {
+                    Toast.error(data.message || 'Không thể cập nhật số lượng sản phẩm.');
+                }
+                return;
+            }
             if (data.success) {
                 document.querySelector('#subtotal')?.textContent !== undefined && (document.querySelector('#subtotal').textContent = data.subtotal);
                 document.querySelector('#shipping-fee')?.textContent !== undefined && (document.querySelector('#shipping-fee').textContent = data.shippingFee);
@@ -186,8 +218,8 @@ const Cart = {
 const VariantPicker = {
     open(productId, quantity = 1, btn = null) {
         const url = `${APP_URL}/products/variants/${productId}`;
-        fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-            .then(res => res.json())
+        fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(async res => { const raw = await res.text(); let data = null; try { data = JSON.parse(raw); } catch (_) {} if (!data) throw new Error(res.status >= 500 ? 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.' : 'Không đọc được dữ liệu phiên bản sản phẩm.'); return data; })
             .then(data => {
                 if (!data.success) {
                     Toast.error(data.message || 'Không tải được phiên bản sản phẩm');
@@ -203,11 +235,14 @@ const VariantPicker = {
                 }
                 this.show(data, quantity, btn);
             })
-            .catch(() => Toast.error('Lỗi kết nối. Vui lòng thử lại.'));
+            .catch(error => Toast.error(error.message || 'Không thể tải phiên bản sản phẩm.'));
     },
 
     show(data, quantity = 1, btn = null) {
         document.getElementById('variant-picker-overlay')?.remove();
+        const hasSkus = (data.skus || []).length > 0;
+        const hasColors = (data.colors || []).length > 0;
+        const hasCapacities = (data.capacities || []).length > 0;
 
         const overlay = document.createElement('div');
         overlay.id = 'variant-picker-overlay';
@@ -267,7 +302,7 @@ const VariantPicker = {
                 <div class="vp-group-title">Số lượng</div>
                 <div class="vp-qty">
                     <button type="button" class="vp-qty-btn" data-vp-qty="-1">−</button>
-                    <input type="number" id="vp-qty" class="vp-qty-input" value="${quantity}" min="1">
+                    <input type="number" id="vp-qty" class="vp-qty-input" value="${quantity}" min="1" max="${Math.max(1, data.product.stock_quantity || 1)}">
                     <button type="button" class="vp-qty-btn" data-vp-qty="1">+</button>
                 </div>
             </div>
@@ -306,6 +341,9 @@ const VariantPicker = {
             }
             state.price = price;
             state.stock = stock;
+            const qtyInput = overlay.querySelector('#vp-qty');
+            qtyInput.max = Math.max(1, stock || 1);
+            qtyInput.value = Math.min(Math.max(1, parseInt(qtyInput.value) || 1), Math.max(1, stock || 1));
             priceEl.textContent = this.fmt(price);
             if (skuSelect) {
                 if (!skuSelect.value) {
@@ -340,8 +378,16 @@ const VariantPicker = {
         overlay.querySelectorAll('[data-vp-qty]').forEach(b => {
             b.addEventListener('click', () => {
                 const input = overlay.querySelector('#vp-qty');
-                input.value = Math.max(1, (parseInt(input.value) || 1) + parseInt(b.dataset.vpQty));
+                const max = Math.max(1, state.stock || 1);
+                const next = Math.max(1, (parseInt(input.value) || 1) + parseInt(b.dataset.vpQty));
+                input.value = Math.min(next, max);
+                if (next > max) Toast.warning(`Chỉ còn ${max} sản phẩm trong kho`);
             });
+        });
+        overlay.querySelector('#vp-qty').addEventListener('input', function () {
+            const max = Math.max(1, state.stock || 1);
+            if (parseInt(this.value) > max) { this.value = max; Toast.warning(`Chỉ còn ${max} sản phẩm trong kho`); }
+            if (parseInt(this.value) < 1 || !this.value) this.value = 1;
         });
 
         overlay.querySelector('#vp-add').addEventListener('click', async () => {
@@ -349,10 +395,13 @@ const VariantPicker = {
                 overlay.querySelector('.vp-cap.active')?.dataset.label || '',
                 overlay.querySelector('.vp-color.active')?.dataset.name || ''
             ].filter(Boolean).join(' / ');
+            const requestedQuantity = Math.max(1, parseInt(overlay.querySelector('#vp-qty').value) || 1);
+            if (state.stock < 1) { Toast.error('Sản phẩm đã hết hàng'); return; }
+            if (requestedQuantity > state.stock) { Toast.warning(`Chỉ còn ${state.stock} sản phẩm trong kho`); return; }
 
             const params = {
                 product_id: data.product.id,
-                quantity: Math.max(1, parseInt(overlay.querySelector('#vp-qty').value) || 1),
+                quantity: requestedQuantity,
                 variant_id: skuSelect ? skuSelect.value : '',
                 variant: variantText,
                 csrf_token: getCsrf()
@@ -365,30 +414,8 @@ const VariantPicker = {
             }
 
             const addBtn = overlay.querySelector('#vp-add');
-            addBtn.disabled = true;
-            addBtn.textContent = 'Đang thêm...';
-            try {
-                const res = await fetch(`${APP_URL}/cart/add`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: new URLSearchParams(params)
-                });
-                const result = await res.json();
-                if (result.success) {
-                    Toast.success(result.message);
-                    Cart.updateCount(result.cartCount);
-                    Cart.animateCartIcon();
-                    close();
-                } else {
-                    Toast.error(result.message);
-                    addBtn.disabled = false;
-                    addBtn.textContent = 'Thêm vào giỏ hàng';
-                }
-            } catch (e) {
-                Toast.error('Lỗi kết nối. Vui lòng thử lại.');
-                addBtn.disabled = false;
-                addBtn.textContent = 'Thêm vào giỏ hàng';
-            }
+            close();
+            await Cart.add(data.product.id, params.quantity, null, {variantId: params.variant_id, variant: params.variant});
         });
     },
 
@@ -740,8 +767,10 @@ function initPaymentMethods() {
 
 /* ===== Utilities ===== */
 function getCsrf() {
-    return document.querySelector('meta[name="csrf-token"]')?.content || 
-           document.querySelector('input[name="csrf_token"]')?.value || '';
+    const meta = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    if (meta && !meta.includes('<')) return meta;
+    const embedded = meta.match(/name=["']csrf_token["'][^>]*value=["']([^"']+)/i);
+    return embedded?.[1] || document.querySelector('input[name="csrf_token"]')?.value || '';
 }
 
 function formatPrice(amount) {
@@ -862,12 +891,20 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.btn-buy-now').forEach(btn => {
         btn.addEventListener('click', async (e) => {
             e.preventDefault();
+            if (btn.disabled) return;
+
+            const originalText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Đang xử lý...';
+
             const productId = btn.dataset.product;
             const qty = parseInt(document.querySelector('.qty-input')?.value || 1);
             const variantInfo = typeof window.getSelectedVariantInfo === 'function' ? window.getSelectedVariantInfo() : null;
             if (variantInfo && variantInfo.missingVariant) {
                 Toast.warning('Vui lòng chọn phiên bản sản phẩm trước khi mua');
                 document.getElementById('sku-variant-select')?.focus();
+                btn.disabled = false;
+                btn.innerHTML = originalText;
                 return;
             }
 
@@ -880,19 +917,45 @@ document.addEventListener('DOMContentLoaded', () => {
             };
             
             try {
-                const res = await fetch(`${APP_URL}/checkout/buy-now`, {
+                // Build the endpoint on the current origin. This prevents a
+                // www/non-www or proxy host mismatch from dropping session
+                // cookies when credentials: same-origin is used.
+                const appPath = new URL(APP_URL, window.location.origin).pathname.replace(/\/+$/, '');
+                const buyNowUrl = new URL(`${appPath}/checkout/buy-now`, window.location.origin).toString();
+                const res = await fetch(buyNowUrl, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    cache: 'no-store',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                     body: new URLSearchParams(params)
                 });
-                const data = await res.json();
+                const raw = await res.text();
+                let data = null;
+                try { data = JSON.parse(raw); } catch (_) {}
+                if (!data) {
+                    throw new Error(res.status >= 500
+                        ? 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.'
+                        : res.status === 403
+                            ? 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang.'
+                            : 'Phản hồi máy chủ không hợp lệ.');
+                }
                 if (data.success) {
                     window.location.href = `${APP_URL}/checkout`;
                 } else {
-                    Toast.error(data.message || 'Lỗi xử lý mua ngay');
+                    if (res.status === 403 && data.code === 'CSRF_INVALID') {
+                        Toast.warning('Phiên bảo mật đã thay đổi. Đang tải lại trang...');
+                        setTimeout(() => window.location.reload(), 500);
+                        return;
+                    }
+                    Toast.error(data.message || (res.status === 403
+                        ? 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang.'
+                        : 'Lỗi xử lý mua ngay'));
                 }
             } catch(err) {
-                Toast.error('Lỗi kết nối. Vui lòng thử lại.');
+                Toast.error(err?.message || 'Không thể xử lý phản hồi từ máy chủ.');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
             }
         });
     });

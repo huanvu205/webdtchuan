@@ -615,6 +615,10 @@ class ProductModel
                 main_image,
                 status,
                 stock_quantity,
+                weight_gram,
+                length_cm,
+                width_cm,
+                height_cm,
                 is_featured,
                 is_hot_deal,
                 is_best_selling,
@@ -636,6 +640,10 @@ class ProductModel
                 :main_image,
                 :status,
                 :stock_quantity,
+                :weight_gram,
+                :length_cm,
+                :width_cm,
+                :height_cm,
                 :is_featured,
                 :is_hot_deal,
                 :is_best_selling,
@@ -657,6 +665,10 @@ class ProductModel
             ->bind(':main_image', $data['main_image'] ?? null)
             ->bind(':status', $data['status'] ?? 'active')
             ->bind(':stock_quantity', $data['stock_quantity'] ?? 0)
+            ->bind(':weight_gram', $data['weight_gram'] ?? null)
+            ->bind(':length_cm', $data['length_cm'] ?? null)
+            ->bind(':width_cm', $data['width_cm'] ?? null)
+            ->bind(':height_cm', $data['height_cm'] ?? null)
             ->bind(':is_featured', $data['is_featured'] ?? 0)
             ->bind(':is_hot_deal', $data['is_hot_deal'] ?? 0)
             ->bind(':is_best_selling', $data['is_best_selling'] ?? 0)
@@ -697,6 +709,10 @@ class ProductModel
                 discount_percent = :discount_percent,
                 status = :status,
                 stock_quantity = :stock_quantity,
+                weight_gram = :weight_gram,
+                length_cm = :length_cm,
+                width_cm = :width_cm,
+                height_cm = :height_cm,
                 is_featured = :is_featured,
                 is_hot_deal = :is_hot_deal,
                 is_best_selling = :is_best_selling,
@@ -721,6 +737,10 @@ class ProductModel
             ->bind(':discount_percent', $data['discount_percent'] ?? 0)
             ->bind(':status', $data['status'] ?? 'active')
             ->bind(':stock_quantity', $data['stock_quantity'] ?? 0)
+            ->bind(':weight_gram', $data['weight_gram'] ?? null)
+            ->bind(':length_cm', $data['length_cm'] ?? null)
+            ->bind(':width_cm', $data['width_cm'] ?? null)
+            ->bind(':height_cm', $data['height_cm'] ?? null)
             ->bind(':is_featured', $data['is_featured'] ?? 0)
             ->bind(':is_hot_deal', $data['is_hot_deal'] ?? 0)
             ->bind(':is_best_selling', $data['is_best_selling'] ?? 0)

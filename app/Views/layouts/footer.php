@@ -430,6 +430,7 @@ if ($centerPopup && !empty($centerPopup['image'])):
 #analytics-consent .cc-brand-mark{display:grid;width:34px;height:34px;place-items:center;border-radius:11px;background:#fff0f1;font-size:17px}
 #analytics-consent .cc-title{margin:0 0 9px;color:#20242c;font-size:25px;font-weight:800;letter-spacing:-.035em;line-height:1.2}
 #analytics-consent .cc-intro{margin:0 0 21px;color:#667085;font-size:13px;line-height:1.65}
+#analytics-consent .cc-storage-error{margin:0 0 12px;padding:9px 11px;border:1px solid #f3c5c9;border-radius:9px;background:#fff4f4;color:#a91d2a;font-size:11px;line-height:1.45}
 #analytics-consent .cc-groups{display:grid;gap:9px;margin:0 0 17px}
 #analytics-consent .cc-group{display:flex;align-items:center;gap:12px;min-height:57px;padding:10px 12px;border:1px solid #eceef2;border-radius:12px;background:#fff}
 #analytics-consent .cc-icon{display:grid;width:35px;height:35px;flex:0 0 35px;place-items:center;border-radius:10px;background:#fff3f3;color:#c92332;font-size:14px}
@@ -437,7 +438,7 @@ if ($centerPopup && !empty($centerPopup['image'])):
 #analytics-consent .cc-group-title{display:block;color:#292d35;font-size:12.5px;font-weight:750;line-height:1.35}
 #analytics-consent .cc-group-desc{display:block;margin-top:2px;color:#7b8492;font-size:10.5px;line-height:1.4}
 #analytics-consent .cc-switch{position:relative;width:35px;height:20px;flex:0 0 35px;padding:0;border:0;border-radius:20px;background:#d8dde5;cursor:pointer;transition:background .18s}
-#analytics-consent .cc-switch:after{position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0002;content:""}
+#analytics-consent .cc-switch:after{position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0002;content:"";transition:left .18s}
 #analytics-consent .cc-switch.is-on{background:#cf202e}
 #analytics-consent .cc-switch.is-on:after{left:18px}
 #analytics-consent .cc-switch:focus-visible{outline:3px solid rgba(201,35,50,.25);outline-offset:3px}
@@ -467,6 +468,7 @@ if ($centerPopup && !empty($centerPopup['image'])):
             <div class="cc-brand"><span class="cc-brand-mark"><i class="fa-solid fa-shield-halved"></i></span> VŨ HUÂN SHOP <span style="color:#9aa1ad;font-weight:500">· Quyền riêng tư</span></div>
             <h2 class="cc-title">Bạn làm chủ cookie của mình</h2>
             <p class="cc-intro">Cookie giúp website hoạt động ổn định và mang đến trải nghiệm mua sắm phù hợp hơn. Bạn có thể chọn cách sử dụng cookie bên dưới.</p>
+            <p class="cc-storage-error" id="cc-storage-error" role="alert" hidden>Không thể lưu lựa chọn trong phiên này. Hãy bật session storage của trình duyệt rồi thử lại.</p>
             <div class="cc-groups">
                 <div class="cc-group"><span class="cc-icon"><i class="fa-solid fa-lock"></i></span><span class="cc-group-copy"><span class="cc-group-title">Cookie thiết yếu</span><span class="cc-group-desc">Cần thiết cho giỏ hàng, đăng nhập và thanh toán.</span></span><span class="cc-always">Luôn bật</span></div>
                 <div class="cc-group"><span class="cc-icon"><i class="fa-solid fa-sliders"></i></span><span class="cc-group-copy"><span class="cc-group-title">Cookie chức năng</span><span class="cc-group-desc">Ghi nhớ tùy chọn để sử dụng website thuận tiện hơn.</span></span><button type="button" class="cc-switch" data-cookie-toggle="functional" role="switch" aria-checked="false" aria-label="Cookie chức năng" title="Bật hoặc tắt cookie chức năng"></button></div>
@@ -504,47 +506,75 @@ if ($centerPopup && !empty($centerPopup['image'])):
     const readConsent=()=>{
         try{
             const saved=JSON.parse(sessionStorage.getItem(key)||'null');
-            if(saved&&saved.version===1)return{essential:true,functional:saved.functional===true,analytics:saved.analytics===true,marketing:saved.marketing===true};
+            if(saved&&saved.version===1)return{essential:true,functional:saved.functional===true,analytics:saved.analytics===true,marketing:saved.marketing===true,status:saved.status==='accepted'?'accepted':'pending'};
         }catch(e){}
         return null;
     };
-    let consent=readConsent()||{...defaults};
-    window.vhCookieConsent=consent;
+    const storedConsent=readConsent();
+    let consent=storedConsent||{...defaults};
+    const isAccepted=()=>consent.status==='accepted';
+    window.vhCookieConsent=isAccepted()?consent:null;
+    const updateGoogleConsent=()=>{
+        if(typeof gtag!=='function')return;
+        const accepted=isAccepted();
+        const analyticsAllowed=accepted&&consent.analytics===true;
+        const marketingAllowed=accepted&&consent.marketing===true;
+        gtag('consent','update',{
+            analytics_storage:analyticsAllowed?'granted':'denied',
+            ad_storage:marketingAllowed?'granted':'denied',
+            ad_user_data:marketingAllowed?'granted':'denied',
+            ad_personalization:marketingAllowed?'granted':'denied'
+        });
+    };
     const updateSwitches=()=>document.querySelectorAll('#analytics-consent [data-cookie-toggle]').forEach(toggle=>{
         const active=consent[toggle.dataset.cookieToggle]===true;
         toggle.classList.toggle('is-on',active);
         toggle.setAttribute('aria-checked',active?'true':'false');
     });
-    const saveConsent=next=>{
-        consent={essential:true,functional:next.functional===true,analytics:next.analytics===true,marketing:next.marketing===true};
-        window.vhCookieConsent=consent;
-        let saved=false;
-        try{sessionStorage.setItem(key,JSON.stringify({version:1,functional:consent.functional,analytics:consent.analytics,marketing:consent.marketing}));saved=true}catch(e){}
-        panel.remove();
-        if(saved)location.reload();
+    const persistConsent=(next,status)=>{
+        const nextConsent={essential:true,functional:next.functional===true,analytics:next.analytics===true,marketing:next.marketing===true,status};
+        try{
+            sessionStorage.setItem(key,JSON.stringify({version:1,status:nextConsent.status,functional:nextConsent.functional,analytics:nextConsent.analytics,marketing:nextConsent.marketing}));
+            consent=nextConsent;
+            window.vhCookieConsent=isAccepted()?consent:null;
+            document.getElementById('cc-storage-error').hidden=true;
+            updateGoogleConsent();
+            return true;
+        }catch(e){
+            consent=nextConsent;
+            window.vhCookieConsent=null;
+            updateGoogleConsent();
+            document.getElementById('cc-storage-error').hidden=false;
+            return false;
+        }
     };
-    if(readConsent())panel.style.display='none';else panel.style.display='block';
+    panel.style.display=isAccepted()?'none':'block';
     updateSwitches();
     panel.querySelectorAll('[data-cookie-toggle]').forEach(toggle=>toggle.addEventListener('click',()=>{
         const category=toggle.dataset.cookieToggle;
         if(!categories.includes(category))return;
-        consent[category]=!consent[category];
+        const next={...consent,[category]:!consent[category]};
+        persistConsent(next,'pending');
         updateSwitches();
     }));
     panel.querySelectorAll('[data-consent-action]').forEach(button=>button.addEventListener('click',()=>{
         const action=button.dataset.consentAction;
-        if(action==='reject')saveConsent(defaults);
-        else if(action==='accept')saveConsent({essential:true,functional:true,analytics:true,marketing:true});
-        else if(action==='customize')saveConsent(consent);
+        let next;
+        if(action==='reject')next=defaults;
+        else if(action==='accept')next={essential:true,functional:true,analytics:true,marketing:true};
+        else if(action==='customize')next=consent;
+        else return;
+        if(persistConsent(next,'accepted'))panel.remove();
     }));
     document.addEventListener('click',event=>{
-        if(!window.vhCookieConsent||window.vhCookieConsent.analytics!==true||typeof gtag!=='function')return;
+        if(!isAccepted()||consent.analytics!==true||typeof gtag!=='function')return;
         if(event.target.closest('.btn-add-cart,[data-action="add-to-cart"]'))gtag('event','add_to_cart');
         if(event.target.closest('#submit-order'))gtag('event','begin_checkout');
     });
+    updateGoogleConsent();
 })();
 </script>
-<?php if (isset($emailSent) && empty($isPaymentFailed) && !empty($order['order_number']) && !empty($order['final_amount']) && ($_SESSION['ga_purchase_sent_order'] ?? null) !== $order['order_number']): $_SESSION['ga_purchase_sent_order'] = $order['order_number']; ?><script>if(typeof gtag==='function'&&window.vhCookieConsent&&window.vhCookieConsent.analytics===true)gtag('event','purchase',{transaction_id:<?= json_encode((string)$order['order_number']) ?>,value:<?= (float)$order['final_amount'] ?>,currency:'VND'});</script><?php endif; ?>
+<?php if (isset($emailSent) && empty($isPaymentFailed) && !empty($order['order_number']) && !empty($order['final_amount']) && ($_SESSION['ga_purchase_sent_order'] ?? null) !== $order['order_number']): $_SESSION['ga_purchase_sent_order'] = $order['order_number']; ?><script>if(typeof gtag==='function'&&window.vhCookieConsent&&window.vhCookieConsent.status==='accepted'&&window.vhCookieConsent.analytics===true)gtag('event','purchase',{transaction_id:<?= json_encode((string)$order['order_number']) ?>,value:<?= (float)$order['final_amount'] ?>,currency:'VND'});</script><?php endif; ?>
 <!-- Bootstrap 5 JS -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <!-- Main JS -->

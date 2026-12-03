@@ -245,6 +245,7 @@ define('REVIEWS_PER_PAGE', 5);
 
 define('SHIPPING_FEE_FREE_AMOUNT', 500000);
 define('SHIPPING_FEE_STANDARD', 30000);
+define('PRODUCT_PACKAGING_WEIGHT_GRAM', (float) appEnv('PRODUCT_PACKAGING_WEIGHT_GRAM', '100'));
 
 // =====================================================
 // 12. VNPAY

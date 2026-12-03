@@ -172,8 +172,14 @@ class CartController extends Controller {
             $this->json(['success' => false, 'message' => 'Sản phẩm không tồn tại trong giỏ hàng'], 404);
             return;
         }
-        if ($quantity > max(0, (int)$cartItem['stock_quantity'])) {
-            $this->json(['success' => false, 'message' => 'Số lượng vượt quá tồn kho. Tồn kho: ' . (int)$cartItem['stock_quantity']], 400);
+        if ($quantity > max(0, (int)$cartItem['stock_quantity']) && $quantity >= (int)$cartItem['quantity']) {
+            $stockQuantity = max(0, (int)$cartItem['stock_quantity']);
+            $this->json([
+                'success' => false,
+                'message' => 'Sản phẩm này hiện chỉ còn ' . $stockQuantity . ' sản phẩm trong kho. Vui lòng điều chỉnh số lượng phù hợp.',
+                'stockQuantity' => $stockQuantity,
+                'stockExceeded' => true,
+            ], 400);
             return;
         }
         $this->cartModel->updateItem($cart['id'], $itemId, $quantity);

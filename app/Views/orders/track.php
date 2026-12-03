@@ -266,6 +266,7 @@ $order = $order ?? [];
                                     <img src="<?= productImage($item['main_image']) ?>" class="track-product-img" alt="Product" onerror="this.onerror=null;this.src='<?= APP_URL ?>/public/images/no-image.png'">
                                     <div class="flex-grow-1">
                                         <div class="track-product-name"><?= e($item['product_name']) ?></div>
+                                        <?php if (!empty($item['variant'])): ?><div class="small text-muted mt-1">Phân loại: <?= e($item['variant']) ?></div><?php endif; ?>
                                     </div>
                                     <div class="text-end text-muted small">
                                         <span class="track-product-qty">SL: <?= $item['quantity'] ?></span>

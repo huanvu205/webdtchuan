@@ -41,7 +41,9 @@ class Database {
             try {
                 $this->dbh = new PDO($dsn, DB_USER, DB_PASS, $options);
                 $this->dbh->exec("SET time_zone = '+07:00'");
-                $this->runAutoMigration();
+                if (!defined('SKIP_DB_AUTO_MIGRATION') || SKIP_DB_AUTO_MIGRATION !== true) {
+                    $this->runAutoMigration();
+                }
             } catch (PDOException $e) {
                 echo "<div style='font-family: sans-serif; padding: 25px; margin: 20px auto; max-width: 800px; border: 2px solid #e74c3c; border-radius: 8px; background: #fff5f5; color: #333;'>";
                 echo "<h2 style='color: #c0392b; margin-top: 0;'>❌ Lỗi kết nối cơ sở dữ liệu (Database Connection Error)</h2>";

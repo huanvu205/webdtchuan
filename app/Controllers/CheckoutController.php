@@ -49,7 +49,7 @@ class CheckoutController extends Controller {
             $available = (int)($variantRecord['stock_quantity'] ?? ($product['stock_quantity'] ?? 0));
             if ($product && $product['status'] === 'active'
                 && (int)$buyNow['quantity'] > 0
-                && (!empty($variantRecord) || (empty($productVariants) && empty($buyNow['variant_id']) && empty($buyNow['variant'])))
+                && (!empty($variantRecord) || (empty($buyNow['variant_id']) && $this->isValidBuyNowTextVariant($product, $productVariants, (string)($buyNow['variant'] ?? ''))))
                 && (int)$buyNow['quantity'] <= $available) {
                 $basePrice = (float)($product['price_discount'] ?? $product['price_sale']);
                 $price = max(0, $basePrice + (float)($variantRecord['price_adjustment'] ?? 0));
@@ -65,9 +65,9 @@ class CheckoutController extends Controller {
                     'quantity' => $buyNow['quantity'],
                     'stock_quantity' => $available,
                     'variant_id' => $variantRecord['id'] ?? null,
-                    'variant_name' => $variantRecord['variant_name'] ?? null,
+                    'variant_name' => $variantRecord['variant_name'] ?? ($buyNow['variant'] ?? null),
                     'variant_sku' => $variantRecord['sku'] ?? null,
-                    'variant' => $variantRecord['variant_name'] ?? null,
+                    'variant' => $variantRecord['variant_name'] ?? ($buyNow['variant'] ?? null),
                     'price' => $price,
                     'subtotal' => $price * $buyNow['quantity']
                 ];
@@ -181,19 +181,46 @@ class CheckoutController extends Controller {
         // Phiên bản phải tồn tại trong DB và đang hoạt động; không chấp nhận
         // giá/chênh lệch do client gửi lên.
         if ($product && $product['status'] === 'active' && $quantity !== false && $quantity > 0
-            && !($variantId === false) && ($variantRecord !== null || (empty($variants) && $variantId === null && $variant === ''))
+            && !($variantId === false) && ($variantRecord !== null || ($variantId === null && $this->isValidBuyNowTextVariant($product, $variants, $variant)))
             && $quantity <= $stock) {
             $_SESSION['buy_now'] = [
                 'product_id' => $productId,
                 'quantity' => $quantity,
                 'variant_id' => $variantId,
-                'variant' => $variantRecord['variant_name'] ?? ''
+                'variant' => $variantRecord['variant_name'] ?? $variant
             ];
             $this->json(['success' => true]);
         } else {
             $this->json(['success' => false, 'message' => 'Sản phẩm hoặc số lượng không hợp lệ, hoặc sản phẩm không đủ hàng'], 400);
         }
 
+    }
+
+    private function isValidBuyNowTextVariant(array $product, array $skuVariants, string $selected): bool
+    {
+        if (!empty($skuVariants)) return false;
+        $selected = trim($selected);
+        $raw = json_decode((string)($product['variants_json'] ?? ''), true);
+        if (!is_array($raw)) return $selected === '';
+        $capacities = [];
+        foreach (is_array($raw['capacities'] ?? null) ? $raw['capacities'] : [] as $item) {
+            if (is_array($item)) { $label = trim((string)($item['label'] ?? $item['name'] ?? '')); if ($label !== '') $capacities[] = $label; }
+        }
+        $colors = [];
+        foreach (is_array($raw['colors'] ?? null) ? $raw['colors'] : [] as $item) {
+            if (is_array($item)) { $label = trim((string)($item['name'] ?? $item['label'] ?? '')); if ($label !== '') $colors[] = $label; }
+        }
+        $allowed = [];
+        if ($capacities && $colors) foreach ($capacities as $capacity) foreach ($colors as $color) $allowed[] = $capacity . ' / ' . $color;
+        else $allowed = $capacities ?: $colors;
+        if (is_array($raw['combinations'] ?? null)) {
+            $allowed = [];
+            foreach ($raw['combinations'] as $combination) {
+                if (is_string($combination)) $allowed[] = trim($combination);
+                elseif (is_array($combination)) { $capacity = trim((string)($combination['capacity'] ?? $combination['capacity_label'] ?? '')); $color = trim((string)($combination['color'] ?? $combination['color_name'] ?? '')); $allowed[] = trim($capacity . ($capacity !== '' && $color !== '' ? ' / ' : '') . $color); }
+            }
+        }
+        return $selected === '' ? (!$capacities && !$colors) : in_array($selected, array_values(array_filter($allowed)), true);
     }
     
     public function applyCoupon() {
@@ -305,9 +332,9 @@ class CheckoutController extends Controller {
                     'price_sale' => $product['price_sale'],
                     'price_discount' => $product['price_discount'],
                     'price' => $price,
-                    'variant' => $variantRecord['variant_name'] ?? '',
+                    'variant' => $variantRecord['variant_name'] ?? ($buyNow['variant'] ?? ''),
                     'variant_id' => $variantRecord['id'] ?? null,
-                    'variant_name' => $variantRecord['variant_name'] ?? '',
+                    'variant_name' => $variantRecord['variant_name'] ?? ($buyNow['variant'] ?? ''),
                     'variant_sku' => $variantRecord['sku'] ?? null,
                     'stock_quantity' => $variantRecord['stock_quantity'] ?? $product['stock_quantity'],
                     'subtotal' => $price * $buyNow['quantity']
@@ -460,12 +487,13 @@ class CheckoutController extends Controller {
         
         $orderLines = [];
         foreach ($items as $item) {
+            $variantSnapshot = trim((string)($item['variant_name'] ?? ($item['variant'] ?? '')));
             $orderLines[] = [
                 'product_id' => $item['product_id'], 'product_name' => $item['product_name'],
                 'quantity' => (int)$item['quantity'], 'price' => (float)$item['price'],
                 'discount' => 0, 'subtotal' => (float)$item['price'] * (int)$item['quantity'],
-                'variant' => $item['variant_name'] ?? '', 'variant_id' => $item['variant_id'] ?? null,
-                'variant_name' => $item['variant_name'] ?? null, 'variant_sku' => $item['variant_sku'] ?? null,
+                'variant' => $variantSnapshot, 'variant_id' => $item['variant_id'] ?? null,
+                'variant_name' => $variantSnapshot !== '' ? $variantSnapshot : null, 'variant_sku' => $item['variant_sku'] ?? null,
             ];
         }
         $orderId = $this->orderModel->createWithDetails($orderData, $orderLines);
@@ -790,7 +818,11 @@ class CheckoutController extends Controller {
      * @return void
      */
     public function retryPayment($orderId) {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); return; }
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            setFlash('error', 'Vui lòng sử dụng nút thanh toán lại trong chi tiết đơn hàng.');
+            $this->redirect(url('orders'));
+            return;
+        }
         $this->validateCsrf();
         $this->requireAuth();
         $order = $this->orderModel->findById($orderId);
@@ -913,9 +945,22 @@ class CheckoutController extends Controller {
             return;
         }
 
-        $this->orderModel->updatePaymentMethod($orderId, 'cod');
-        $this->orderModel->updatePaymentStatus($orderId, 'unpaid');
-        $this->orderModel->updateStatus($orderId, 'pending');
+        if ($order['payment_method'] === 'cod') {
+            setFlash('info', 'Đơn hàng này đã ở phương thức COD.');
+            $this->redirect(url('checkout/success'));
+            return;
+        }
+        if ($order['payment_method'] !== 'vnpay' || $order['payment_status'] !== 'unpaid' || !in_array($order['status'], ['pending', 'processing'], true)) {
+            setFlash('error', 'Đơn hàng hiện không đủ điều kiện chuyển sang COD.');
+            $this->redirect(url('orders/' . $orderId));
+            return;
+        }
+
+        if (!$this->orderModel->updatePaymentMethod($orderId, 'cod') || !$this->orderModel->updateStatus($orderId, 'pending')) {
+            setFlash('error', 'Không thể chuyển đơn sang COD. Vui lòng thử lại.');
+            $this->redirect(url('orders/' . $orderId));
+            return;
+        }
 
         $_SESSION['last_order_id'] = $orderId;
         unset($_SESSION['payment_failed']);

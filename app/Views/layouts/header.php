@@ -1,3 +1,9 @@
+<?php
+if (!headers_sent()) {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+}
+?>
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -8,7 +14,8 @@
     <meta name="robots" content="index, follow">
     <meta name="author" content="Vũ Huân Shop">
     <meta name="app-url" content="<?= APP_URL ?>">
-    <meta name="csrf-token" content="<?= isset($_SESSION['csrf_token']) ? e($_SESSION['csrf_token']) : '' ?>">
+    <?php csrfToken(); ?>
+    <meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">
     <title><?= e($title ?? APP_NAME) ?></title>
     <meta name="google-site-verification" content="google747c1c911645ecc3">
 

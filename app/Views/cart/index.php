@@ -1,13 +1,14 @@
 <?php require_once __DIR__ . '/../layouts/header.php'; ?>
 
 <div class="container mt-4 mb-5">
-    <h1 style="font-size:22px;font-weight:700;margin-bottom:4px">
+    <div class="cart-page-heading"><div><span class="cart-kicker">YOUR SHOPPING BAG</span><h1 style="font-size:27px;font-weight:800;margin-bottom:4px">
         <?php if (!empty($items)): ?>
         Giỏ hàng của bạn <span class="badge bg-danger ms-2" style="font-size:15px"><?= count($items) ?></span>
         <?php else: ?>
         Giỏ hàng trống
         <?php endif; ?>
-    </h1>
+    </h1><p class="cart-subtitle">Kiểm tra sản phẩm và hoàn tất đơn hàng của bạn</p></div><?php if (!empty($items)): ?><div class="cart-secure"><i class="fas fa-shield-halved"></i> Thanh toán an toàn</div><?php endif; ?></div>
+    <?php if (!empty($items)): ?><div class="cart-steps"><div class="cart-step active"><span>1</span><b>Giỏ hàng</b></div><i></i><div class="cart-step"><span>2</span><b>Giao hàng</b></div><i></i><div class="cart-step"><span>3</span><b>Thanh toán</b></div></div><?php endif; ?>
     
     <?php if (empty($items)): ?>
     <div class="text-center py-5">
@@ -115,8 +116,9 @@
         
         <!-- Cart Summary -->
         <div class="col-lg-4">
-            <div class="cart-summary">
-                <h5 style="font-weight:700;margin-bottom:16px">Tóm tắt đơn hàng</h5>
+             <div class="cart-summary">
+                 <h5 style="font-weight:700;margin-bottom:16px">Tóm tắt đơn hàng</h5>
+                 <div class="cart-summary-note"><i class="fas fa-truck-fast"></i><span>Giao hàng nhanh, đóng gói cẩn thận</span></div>
                 
                 <!-- Coupon -->
                 <div class="mb-3">
@@ -212,7 +214,13 @@
 function changeQty(itemId, delta, btn) {
     const input = document.querySelector(`input[data-item="${itemId}"]`);
     if (!input) return;
-    const newVal = Math.max(1, Math.min(parseInt(input.max) || 99, parseInt(input.value) + delta));
+    const current = parseInt(input.value, 10) || 1;
+    const max = parseInt(input.max, 10) || 0;
+    if (delta > 0 && max > 0 && current >= max) {
+        Toast.warning(`Sản phẩm này hiện chỉ còn ${max} sản phẩm trong kho. Vui lòng điều chỉnh số lượng phù hợp.`, 'Số lượng vượt quá tồn kho');
+        return;
+    }
+    const newVal = Math.max(1, Math.min(max || 99, current + delta));
     input.value = newVal;
     Cart.updateQuantity(itemId, newVal);
 }

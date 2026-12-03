@@ -79,10 +79,9 @@ class Controller {
      */
     public function requireAdmin() {
         $this->requireAuth();
-        
+
         if ($this->getRole() !== ROLE_ADMIN) {
-            http_response_code(403);
-            die('Forbidden');
+            $this->renderAccessDenied('Khu vực dành cho quản trị viên', 'Tài khoản của bạn chưa được cấp quyền truy cập trang này.');
         }
     }
     
@@ -91,11 +90,71 @@ class Controller {
      */
     public function requireStaff() {
         $this->requireAuth();
-        
+
         if (!in_array($this->getRole(), [ROLE_ADMIN, ROLE_STAFF])) {
-            http_response_code(403);
-            die('Forbidden');
+            $this->renderAccessDenied('Bạn không có quyền truy cập', 'Trang này chỉ dành cho nhân viên và quản trị viên của cửa hàng.');
         }
+    }
+
+    /**
+     * Render a friendly 403 page instead of exposing a raw server message.
+     */
+    protected function renderAccessDenied($title, $message) {
+        http_response_code(403);
+        $safeTitle = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
+        $safeMessage = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
+        $dashboardUrl = htmlspecialchars(defined('APP_URL') ? APP_URL . '/admin' : '/', ENT_QUOTES, 'UTF-8');
+        $homeUrl = htmlspecialchars(defined('APP_URL') ? APP_URL : '/', ENT_QUOTES, 'UTF-8');
+        $userName = htmlspecialchars((string)($_SESSION['full_name'] ?? $_SESSION['name'] ?? 'Tài khoản'), ENT_QUOTES, 'UTF-8');
+
+        echo <<<HTML
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Không có quyền truy cập | Vũ Huân Shop</title>
+    <style>
+        :root { color-scheme: light; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; color: #172033; background: linear-gradient(135deg, #f7f9fc, #eef2f8); }
+        .card { width: min(620px, 100%); overflow: hidden; border: 1px solid #e4e9f1; border-radius: 24px; background: rgba(255,255,255,.96); box-shadow: 0 24px 70px rgba(30, 42, 66, .14); }
+        .top { height: 10px; background: linear-gradient(90deg, #e53935, #ff7043); }
+        .content { padding: 48px 42px 40px; text-align: center; }
+        .icon { width: 78px; height: 78px; display: grid; place-items: center; margin: 0 auto 24px; border-radius: 24px; color: #e53935; background: #fff0ef; font-size: 38px; font-weight: 800; }
+        .code { margin: 0 0 8px; color: #e53935; font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+        h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); line-height: 1.2; }
+        p { margin: 14px auto 0; max-width: 460px; color: #687386; font-size: 15px; line-height: 1.7; }
+        .user { display: inline-flex; gap: 8px; align-items: center; margin-top: 22px; padding: 9px 14px; border-radius: 999px; color: #536078; background: #f4f6fa; font-size: 13px; }
+        .actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 30px; }
+        a { padding: 12px 19px; border-radius: 11px; color: #fff; background: #e53935; font-size: 14px; font-weight: 700; text-decoration: none; transition: transform .2s, box-shadow .2s; }
+        a:hover { color: #fff; transform: translateY(-2px); box-shadow: 0 8px 18px rgba(229,57,53,.24); }
+        a.secondary { color: #4d5a70; background: #eef1f6; }
+        a.secondary:hover { color: #263247; box-shadow: none; }
+        .footer { padding: 16px 24px; border-top: 1px solid #edf0f5; color: #9aa3b2; text-align: center; font-size: 12px; }
+        @media (max-width: 480px) { .content { padding: 38px 24px 30px; } a { width: 100%; } }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <div class="top"></div>
+        <section class="content">
+            <div class="icon">!</div>
+            <div class="code">Error 403</div>
+            <h1>{$safeTitle}</h1>
+            <p>{$safeMessage}</p>
+            <div class="user">Đang đăng nhập với tài khoản <strong>{$userName}</strong></div>
+            <div class="actions">
+                <a href="{$dashboardUrl}">Về trang quản trị</a>
+                <a class="secondary" href="{$homeUrl}">Về trang chủ</a>
+            </div>
+        </section>
+        <footer class="footer">Nếu bạn cần quyền truy cập, hãy liên hệ quản trị viên cửa hàng.</footer>
+    </main>
+</body>
+</html>
+HTML;
+        exit;
     }
     
     /**
@@ -186,8 +245,24 @@ class Controller {
     public function validateCsrf() {
         $submittedToken = $this->getInput('csrf_token', '');
         $sessionToken = $_SESSION['csrf_token'] ?? '';
+        $cookieToken = (string)($_COOKIE['csrf_token'] ?? '');
+
+        // A session can be recreated by shared hosting while the CSRF cookie
+        // remains valid. Restore the session only after matching the submitted
+        // token, never from the cookie alone.
+        if ($cookieToken !== '' && is_string($submittedToken) && hash_equals($cookieToken, $submittedToken)) {
+            $sessionToken = $cookieToken;
+            $_SESSION['csrf_token'] = $sessionToken;
+        }
         if (!is_string($submittedToken) || $submittedToken === '' || !is_string($sessionToken) || $sessionToken === '' || !hash_equals($sessionToken, $submittedToken)) {
             http_response_code(403);
+            $accept = $_SERVER['HTTP_ACCEPT'] ?? '';
+            $xhr = $_SERVER['HTTP_X_REQUESTED_WITH'] ?? '';
+            if (strpos($accept, 'application/json') !== false || strtolower($xhr) === 'xmlhttprequest') {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['success' => false, 'code' => 'CSRF_INVALID', 'message' => 'Yêu cầu bảo mật không hợp lệ. Vui lòng tải lại trang và thử lại.']);
+                exit;
+            }
             die('CSRF token validation failed');
         }
     }

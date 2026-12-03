@@ -48,8 +48,10 @@ class ProductAdminController extends Controller {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->validateCsrf();
             $data = $this->getProductData();
+            $errors = $this->validatePackagingInput();
+            $data = $this->applyPackagingDefaults($data);
             $data['sku_variants'] = $this->getSkuVariantRows();
-            $errors = $this->validateProduct($data);
+            $errors = array_merge($errors, $this->validateProduct($data));
             $errors = array_merge($errors, $this->validateSkuVariantRows($data['sku_variants']));
             
             if (!empty($errors)) {
@@ -144,14 +146,22 @@ class ProductAdminController extends Controller {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->validateCsrf();
             $data = $this->getProductData();
+            $errors = $this->validatePackagingInput();
+            $data = $this->preserveExistingPackaging($data, $product);
             $data['sku_variants'] = $this->getSkuVariantRows();
-            $errors = $this->validateProduct($data);
+            $errors = array_merge($errors, $this->validateProduct($data));
             $errors = array_merge($errors, $this->validateSkuVariantRows($data['sku_variants']));
             
             if (!empty($errors)) {
+                $productForm = $product;
+                foreach (['weight_gram', 'length_cm', 'width_cm', 'height_cm'] as $field) {
+                    if (array_key_exists($field, $data) && $data[$field] !== null) {
+                        $productForm[$field] = $data[$field];
+                    }
+                }
                 $this->view('admin.products.edit', [
                     'title' => 'Sửa sản phẩm - Admin',
-                    'product' => $product,
+                    'product' => $productForm,
                     'images' => $this->productModel->getImages($id),
                     'specs' => $this->productModel->getSpecs($id),
                     'categories' => $this->categoryModel->getActive(),
@@ -276,6 +286,10 @@ class ProductAdminController extends Controller {
             'description' => $this->getInput('description', ''),
             'short_description' => sanitize($this->getInput('short_description', '')),
             'stock_quantity' => (int)$this->getInput('stock_quantity', 0),
+            'weight_gram' => $this->packagingNumber('weight_gram'),
+            'length_cm' => $this->packagingNumber('length_cm'),
+            'width_cm' => $this->packagingNumber('width_cm'),
+            'height_cm' => $this->packagingNumber('height_cm'),
             'status' => sanitize($this->getInput('status', 'active')),
             'is_featured' => $this->getInput('is_featured') ? 1 : 0,
             'is_hot_deal' => $this->getInput('is_hot_deal') ? 1 : 0,
@@ -373,7 +387,52 @@ class ProductAdminController extends Controller {
         if (!$data['category_id']) $errors[] = 'Vui lòng chọn danh mục';
         if (!$data['brand_id']) $errors[] = 'Vui lòng chọn thương hiệu';
         if ($data['price_sale'] <= 0) $errors[] = 'Giá bán phải lớn hơn 0';
+        foreach (['weight_gram' => 'Trọng lượng', 'length_cm' => 'Dài', 'width_cm' => 'Rộng', 'height_cm' => 'Cao'] as $field => $label) {
+            if ($data[$field] !== null && $data[$field] <= 0) $errors[] = $label . ' phải lớn hơn 0';
+        }
         return $errors;
+    }
+
+    private function packagingNumber($field) {
+        $value = trim((string)$this->getInput($field, ''));
+        return $value === '' || !is_numeric($value) ? null : (float)$value;
+    }
+
+    private function validatePackagingInput() {
+        $errors = [];
+        foreach (['weight_gram' => 'Trọng lượng', 'length_cm' => 'Chiều dài', 'width_cm' => 'Chiều rộng', 'height_cm' => 'Chiều cao'] as $field => $label) {
+            $value = trim((string)$this->getInput($field, ''));
+            if ($value !== '' && (!is_numeric($value) || (float)$value <= 0)) {
+                $errors[] = $label . ' phải là số dương hợp lệ';
+            }
+        }
+        return $errors;
+    }
+
+    private function preserveExistingPackaging(array $data, array $product) {
+        foreach (['weight_gram', 'length_cm', 'width_cm', 'height_cm'] as $field) {
+            if ($data[$field] === null && isset($product[$field]) && $product[$field] !== null) {
+                $data[$field] = (float)$product[$field];
+            }
+        }
+        return $data;
+    }
+
+    private function applyPackagingDefaults(array $data) {
+        $defaults = [
+            'dien-thoai' => [500, 20, 12, 8],
+            'laptop' => [2500, 45, 35, 15],
+            'may-tinh-bang' => [1000, 30, 22, 8],
+            'dong-ho-thong-minh' => [400, 20, 15, 8],
+            'phu-kien' => [300, 20, 15, 10],
+        ];
+        $category = $this->categoryModel->findById($data['category_id']);
+        $fallback = [500, 20, 15, 10];
+        $values = $defaults[$category['slug'] ?? ''] ?? $fallback;
+        foreach (['weight_gram', 'length_cm', 'width_cm', 'height_cm'] as $index => $field) {
+            if ($data[$field] === null) $data[$field] = $values[$index];
+        }
+        return $data;
     }
 }
 ?>

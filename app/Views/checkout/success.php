@@ -91,6 +91,9 @@ $paymentErrorMessage = $paymentErrorMessage ?? null;
 .btn-pay-vnpay {
     background: linear-gradient(135deg, #005baa, #0088cc);
     color: #fff !important;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
     padding: 12px 24px;
     border-radius: 12px;
     font-weight: 700;
@@ -449,15 +452,22 @@ $paymentErrorMessage = $paymentErrorMessage ?? null;
                     <div class="action-title"><i class="fas fa-credit-card me-2"></i>Chọn phương án tiếp tục cho đơn hàng:</div>
                     <div class="action-desc">Bạn có thể thử thanh toán lại với VNPAY, chuyển sang nhận hàng rồi trả tiền mặt (COD), hoặc hủy đơn.</div>
                     <div class="payment-actions-grid">
-                        <a href="<?= url('checkout/retryPayment/' . ($order['id'] ?? '')) ?>" class="btn-pay-vnpay">
-                            <i class="fas fa-redo"></i> Thanh toán lại qua VNPAY
-                        </a>
-                        <a href="<?= url('checkout/changeToCod/' . ($order['id'] ?? '')) ?>" class="btn-pay-cod" onclick="return confirm('Chuyển đơn sang nhận hàng thanh toán tiền mặt (COD)? Shop sẽ liên hệ xác nhận và giao hàng tận nơi.');">
-                            <i class="fas fa-truck"></i> Chuyển sang nhận hàng trả tiền (COD)
-                        </a>
-                        <a href="<?= url('checkout/cancelUnpaidOrder/' . ($order['id'] ?? '')) ?>" class="btn-cancel-unpaid" onclick="return confirm('Bạn có chắc chắn muốn hủy đơn hàng này?');">
-                            <i class="fas fa-times"></i> Hủy đơn hàng này
-                        </a>
+                        <form method="post" action="<?= url('checkout/retryPayment/' . ($order['id'] ?? '')) ?>" class="d-inline">
+                            <?= csrfToken() ?>
+                            <button type="submit" class="btn-pay-vnpay">
+                                <i class="fas fa-redo"></i> Thanh toán lại qua VNPAY
+                            </button>
+                        </form>
+                        <form method="post" action="<?= url('checkout/changeToCod/' . ($order['id'] ?? '')) ?>" class="d-inline" onsubmit="return confirm('Chuyển đơn sang nhận hàng thanh toán tiền mặt (COD)? Shop sẽ liên hệ xác nhận và giao hàng tận nơi.');">
+                            <?= csrfToken() ?>
+                            <button type="submit" class="btn-pay-cod"><i class="fas fa-truck"></i> Chuyển sang nhận hàng trả tiền (COD)</button>
+                        </form>
+                        <form method="post" action="<?= url('checkout/cancelUnpaidOrder/' . ($order['id'] ?? '')) ?>" class="d-inline" onsubmit="return confirm('Bạn có chắc chắn muốn hủy đơn hàng này?');">
+                            <?= csrfToken() ?>
+                            <button type="submit" class="btn-cancel-unpaid">
+                                <i class="fas fa-times"></i> Hủy đơn hàng này
+                            </button>
+                        </form>
                     </div>
                 </div>
             </div>

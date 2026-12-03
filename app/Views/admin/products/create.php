@@ -109,6 +109,7 @@
                             <label class="form-label fw-semibold text-dark small" for="description">Mô tả chi tiết sản phẩm</label>
                             <textarea id="description" name="description" class="form-control" rows="8" placeholder="Viết mô tả đầy đủ thông tin sản phẩm..." style="border-radius:8px;"><?= e($old['description'] ?? '') ?></textarea>
                         </div>
+
                     </div>
                 </div>
             </div>
@@ -138,6 +139,23 @@
                             <button type="button" class="btn-remove-spec" onclick="this.parentElement.remove()"><i class="fas fa-times"></i></button>
                         </div>
                     <?php endif; ?>
+                </div>
+            </div>
+
+            <!-- Packaging Card -->
+            <div class="admin-card mb-4">
+                <div class="admin-card-header">
+                    <h5 class="admin-card-title"><i class="fas fa-box text-primary"></i> Thông tin đóng gói &amp; vận chuyển</h5>
+                </div>
+                <div class="admin-card-body p-4">
+                    <p class="text-muted small mb-3">Thông số đóng gói dùng để tính phí vận chuyển GHN, không phải thông số kỹ thuật của điện thoại.</p>
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-6 col-lg-3"><label class="form-label small" for="weight_gram">Trọng lượng (gram)</label><input type="number" step="0.01" min="0.01" id="weight_gram" name="weight_gram" class="form-control" value="<?= e($old['weight_gram'] ?? '') ?>"></div>
+                        <div class="col-12 col-sm-6 col-lg-3"><label class="form-label small" for="length_cm">Chiều dài (cm)</label><input type="number" step="0.01" min="0.01" id="length_cm" name="length_cm" class="form-control" value="<?= e($old['length_cm'] ?? '') ?>"></div>
+                        <div class="col-12 col-sm-6 col-lg-3"><label class="form-label small" for="width_cm">Chiều rộng (cm)</label><input type="number" step="0.01" min="0.01" id="width_cm" name="width_cm" class="form-control" value="<?= e($old['width_cm'] ?? '') ?>"></div>
+                        <div class="col-12 col-sm-6 col-lg-3"><label class="form-label small" for="height_cm">Chiều cao (cm)</label><input type="number" step="0.01" min="0.01" id="height_cm" name="height_cm" class="form-control" value="<?= e($old['height_cm'] ?? '') ?>"></div>
+                    </div>
+                    <small class="text-muted d-block mt-2">Để trống khi tạo mới sẽ dùng mặc định theo danh mục. Bao bì bổ sung: <?= e((string)PRODUCT_PACKAGING_WEIGHT_GRAM) ?> gram.</small>
                 </div>
             </div>
 
